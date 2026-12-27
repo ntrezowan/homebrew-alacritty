@@ -23,7 +23,7 @@ This tap **does not cover vulnerabilities in Alacritty itself**. Please report t
 
 1. Always check the SHA256 of the downloaded `.dmg`:
    ```sh
-   shasum -a 256 Alacritty-v0.16.1.dmg
+   shasum -a 256 Alacritty-v*.dmg
    ```
    and compare with the hash in the cask.
 
