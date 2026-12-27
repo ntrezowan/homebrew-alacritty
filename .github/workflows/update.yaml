@@ -1,3 +1,4 @@
+# Checks weekly for a new Alacritty release and updates the cask.
 name: Update Alacritty
 
 on:
@@ -5,77 +6,71 @@ on:
     - cron: "0 0 * * 1"
   workflow_dispatch:
 
+permissions:
+  contents: write
+
+concurrency:
+  group: update-alacritty
+
+defaults:
+  run:
+    shell: bash
+
 jobs:
   update:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CASK: casks/alacritty-custom.rb
+      GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           fetch-depth: 0
 
-      - name: Fetch latest release
+      - name: Find latest release
         id: release
         run: |
-          VERSION=$(curl -s https://api.github.com/repos/alacritty/alacritty/releases/latest | jq -r '.tag_name' | sed 's/^v//')
-          echo "version=$VERSION" >> $GITHUB_OUTPUT
-
-      - name: Check if release already exists
-        id: exists
-        run: |
-          if git tag | grep -qx "${{ steps.release.outputs.version }}"; then
-            echo "exists=true" >> $GITHUB_OUTPUT
+          tag="$(gh api repos/alacritty/alacritty/releases/latest --jq .tag_name)"
+          version="${tag#v}"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Unexpected release tag: $tag"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if git show-ref --verify --quiet "refs/tags/$version"; then
+            echo "$version is already published"
+            echo "new=false" >> "$GITHUB_OUTPUT"
           else
-            echo "exists=false" >> $GITHUB_OUTPUT
+            echo "new=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Stop if latest release already exists
-        if: steps.exists.outputs.exists == 'true'
-        run: echo "Latest release/tag already exists, stopping workflow."
-
-      - name: Download DMG and compute SHA256
-        if: steps.exists.outputs.exists != 'true'
-        id: sha
-        run: |
-          curl -L -o alacritty.dmg "https://github.com/alacritty/alacritty/releases/download/v${{ steps.release.outputs.version }}/Alacritty-v${{ steps.release.outputs.version }}.dmg"
-          SHA256=$(sha256sum alacritty.dmg | awk '{print $1}')
-          echo "sha=$SHA256" >> $GITHUB_OUTPUT
-
-      - name: Update Cask file
-        if: steps.exists.outputs.exists != 'true'
-        run: |
-          ruby -pi -e 'sub(/version ".*"/, "version \"${{ steps.release.outputs.version }}\"")' casks/alacritty-custom.rb
-          ruby -pi -e 'sub(/sha256 ".*"/, "sha256 \"${{ steps.sha.outputs.sha }}\"")' casks/alacritty-custom.rb
-
-      - name: Commit changes
-        if: steps.exists.outputs.exists != 'true'
-        run: |
-          git config user.name "github-actions"
-          git config user.email "github-actions@github.com"
-          git add casks/alacritty-custom.rb
-          git commit -m "Update Alacritty Custom to ${{ steps.release.outputs.version }}" || echo "No changes"
-
-      - name: Pull latest from remote
-        if: steps.exists.outputs.exists != 'true'
-        run: git pull --rebase
-
-      - name: Push changes
-        if: steps.exists.outputs.exists != 'true'
-        run: git push
-
-      - name: Create release tag
-        if: steps.exists.outputs.exists != 'true'
+      - name: Update cask
+        if: steps.release.outputs.new == 'true'
         env:
           VERSION: ${{ steps.release.outputs.version }}
         run: |
-          git tag -a "$VERSION" -m "Cask for Alacritty Custom $VERSION"
-          git push origin "$VERSION"
-          echo "Tagged and pushed $VERSION."
+          dmg="$RUNNER_TEMP/Alacritty.dmg"
+          curl --fail --silent --show-error --location --retry 3 --output "$dmg" \
+            "https://github.com/alacritty/alacritty/releases/download/v${VERSION}/Alacritty-v${VERSION}.dmg"
+          sha="$(sha256sum "$dmg" | cut -d ' ' -f 1)"
+          sed -i -E \
+            -e "s/^  version \"[^\"]+\"/  version \"${VERSION}\"/" \
+            -e "s/^  sha256 \"[^\"]+\"/  sha256 \"${sha}\"/" "$CASK"
+          grep -qF "  version \"${VERSION}\"" "$CASK"
+          grep -qF "  sha256 \"${sha}\"" "$CASK"
 
-      - name: Create GitHub Release
-        if: steps.exists.outputs.exists != 'true'
+      - name: Commit and publish
+        if: steps.release.outputs.new == 'true'
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ steps.release.outputs.version }}
         run: |
-          gh release create "$VERSION" --title "$VERSION" --notes "Automated Homebrew cask release for Alacritty $VERSION (custom)."
-          echo "Created GitHub release $VERSION"
+          if ! git diff --quiet -- "$CASK"; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add "$CASK"
+            git commit -m "Update Alacritty to ${VERSION}"
+            git push
+          fi
+          gh release create "$VERSION" --target "$(git rev-parse HEAD)" \
+            --title "$VERSION" --notes "Cask for Alacritty ${VERSION}."

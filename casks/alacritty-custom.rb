@@ -8,42 +8,17 @@ cask "alacritty-custom" do
   homepage "https://github.com/alacritty/alacritty"
 
   app "Alacritty.app"
-
-  postflight do
-    bash_completion = "#{appdir}/Alacritty.app/Contents/Resources/completions/alacritty.bash"
-    fish_completion = "#{appdir}/Alacritty.app/Contents/Resources/completions/alacritty.fish"
-    zsh_completion  = "#{appdir}/Alacritty.app/Contents/Resources/completions/_alacritty"
-    manpage1        = "#{appdir}/Alacritty.app/Contents/Resources/alacritty.1.gz"
-    manpage5        = "#{appdir}/Alacritty.app/Contents/Resources/alacritty.5.gz"
-    manpage5b       = "#{appdir}/Alacritty.app/Contents/Resources/alacritty-bindings.5.gz"
-    manpage1b       = "#{appdir}/Alacritty.app/Contents/Resources/alacritty-msg.1.gz"
-
-    if File.exist?(bash_completion)
-      system_command "install", args: [bash_completion, "#{HOMEBREW_PREFIX}/etc/bash_completion.d/"]
-    end
-    if File.exist?(fish_completion)
-      system_command "install", args: [fish_completion, "#{HOMEBREW_PREFIX}/share/fish/vendor_completions.d/"]
-    end
-    if File.exist?(zsh_completion)
-      system_command "install", args: [zsh_completion, "#{HOMEBREW_PREFIX}/share/zsh/site-functions/"]
-    end
-    if File.exist?(manpage1)
-      system_command "install", args: [manpage1, "#{HOMEBREW_PREFIX}/share/man/man1/"]
-    end
-    if File.exist?(manpage5)
-      system_command "install", args: [manpage5, "#{HOMEBREW_PREFIX}/share/man/man5/"]
-    end
-    if File.exist?(manpage5b)
-      system_command "install", args: [manpage5b, "#{HOMEBREW_PREFIX}/share/man/man5/"]
-    end
-    if File.exist?(manpage1b)
-      system_command "install", args: [manpage1b, "#{HOMEBREW_PREFIX}/share/man/man1/"]
-    end
-  end
+  manpage "#{appdir}/Alacritty.app/Contents/Resources/alacritty.1.gz"
+  manpage "#{appdir}/Alacritty.app/Contents/Resources/alacritty-msg.1.gz"
+  manpage "#{appdir}/Alacritty.app/Contents/Resources/alacritty.5.gz"
+  manpage "#{appdir}/Alacritty.app/Contents/Resources/alacritty-bindings.5.gz"
+  bash_completion "#{appdir}/Alacritty.app/Contents/Resources/completions/alacritty.bash"
+  zsh_completion "#{appdir}/Alacritty.app/Contents/Resources/completions/_alacritty"
+  fish_completion "#{appdir}/Alacritty.app/Contents/Resources/completions/alacritty.fish"
 
   zap trash: [
-    "~/Library/Preferences/com.electron.alacritty.plist",
-    "~/Library/Saved Application State/com.electron.alacritty.savedState",
     "~/.config/alacritty",
+    "~/Library/Preferences/org.alacritty.plist",
+    "~/Library/Saved Application State/org.alacritty.savedState",
   ]
 end
